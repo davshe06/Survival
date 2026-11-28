@@ -28,6 +28,12 @@ for k, t in A.items():
     P[k] = t[0].upper() + t[1:] + '.'
     if not k.startswith('dest') and k != 'leave_road': P[k + '_now'] = t[0].upper() + t[1:] + ' now.'
     P['then_' + k] = 'Then ' + t + '.'
+# highway exits: "Take exit" + "23" + "B" + "on the right."  (hundreds: "one hundred" + "12")
+P['take_exit'] = 'take exit'
+for i in range(1, 100): P[f'n{i}'] = str(i)
+for i in range(1, 10): P[f'h{i}'] = f'{i} hundred'
+for k, t in {'A': 'A.', 'B': 'bee', 'C': 'see', 'D': 'dee', 'E': 'ee', 'F': 'eff', 'N': 'north', 'S': 'south', 'W': 'west'}.items(): P['l' + k] = t
+P['on_right'] = 'on the right.'; P['on_left'] = 'on the left.'; P['now'] = 'now.'
 P.update({'at_light': 'At the traffic light,', 'arrived': 'You have reached your destination.', 'arrive_dest': 'You have reached your destination.',
   'start': 'Starting route.', 'to_road': 'Drive to the road.', 'rerouting': 'Recalculating your route.', 'new_route': 'New route.', 'route_updated': 'Route updated.',
   'voice_on': 'Voice guidance on.', 'taking_back': 'Switching to back roads.', 'taking_fast': 'Switching to the fastest route.',

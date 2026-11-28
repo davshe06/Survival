@@ -488,17 +488,22 @@
     return SEIDX.states.filter(s => !(s.bbox[2] < w[0] || s.bbox[0] > w[2] || s.bbox[3] < w[1] || s.bbox[1] > w[3]));
   }
   async function loadJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url); return r.json(); }
+  // load one state's highways/forest roads/trails/signals/exits (bundled, or downloaded for Canadian provinces)
+  const seWait = {};
+  function loadSE(code) {
+    if (SEDATA[code]) return Promise.resolve(SEDATA[code]); if (seWait[code]) return seWait[code];
+    loadingSet.add(code);
+    return seWait[code] = loadJSON('data/se/' + code + '.json').then(d => {
+      SEDATA[code] = { major: gridIndex(decLines(d.major, 1e5)), fs: gridIndex(decLines(d.fs, 1e5)), trails: gridIndex(decLines(d.trails, 1e5)), sig: decSignals(d.sig), ex: decExits(d.ex) }; dirty = true;
+      if (navRoute) { markLights(navRoute); markExits(navRoute); }
+      return SEDATA[code];
+    }).catch(() => { delete seWait[code]; setTimeout(() => loadingSet.delete(code), 30000); return null; }); // not available (offline, not downloaded): try later
+  }
   function ensureDetail(vb) {
     if (!SEIDX) { if (!loadingSet.has('idx')) { loadingSet.add('idx'); loadJSON('data/se/index.json').then(j => { SEIDX = j; dirty = true; refreshLocalHave(); }).catch(() => { }); } return; }
     if (S.z < 7.5) return;
     for (const s of statesInView(vb)) {
-      if (!SEDATA[s.code] && !loadingSet.has(s.code)) {
-        loadingSet.add(s.code);
-        loadJSON('data/se/' + s.code + '.json').then(d => {
-          SEDATA[s.code] = { major: gridIndex(decLines(d.major, 1e5)), fs: gridIndex(decLines(d.fs, 1e5)), trails: gridIndex(decLines(d.trails, 1e5)), sig: decSignals(d.sig) }; dirty = true;
-          if (navRoute) markLights(navRoute);
-        }).catch(() => setTimeout(() => loadingSet.delete(s.code), 30000)); // not available (offline and not downloaded): try again later
-      }
+      if (!SEDATA[s.code] && !loadingSet.has(s.code)) loadSE(s.code);
       if (LAYERS.roads && S.z >= 11 && LOCALHAVE[s.code] && !LOCAL[s.code] && !loadingSet.has('L' + s.code)) {
         loadingSet.add('L' + s.code);
         caches.open(PACK_CACHE).then(c => c.match(packURL(s.code))).then(r => r ? r.json() : null).then(d => {
@@ -584,6 +589,48 @@
   function nearSignal(p, m) {
     const X = mx(p.lon), Y = my(p.lat), r = m / (40075016 * Math.cos(p.lat * D2R)); let hit = false;
     eachSignal([X - r, Y - r, X + r, Y + r], () => { hit = true; }); return hit;
+  }
+  // ---------- highway exits: OSM exit numbers + exit-sign text (via Overture Maps) ----------
+  function decExits(a) {
+    if (!a || !a.length) return null; const n = a.length, X = new Float64Array(n), Y = new Float64Array(n), ref = [], sign = [], g = new Map(); let x = 0, y = 0;
+    for (let i = 0; i < n; i++) { x += a[i][0]; y += a[i][1]; X[i] = mx(x / 1e5); Y[i] = my(y / 1e5); ref.push(a[i][2]); sign.push(a[i][3]); const k = Math.floor(X[i] * 4096) * 100000 + Math.floor(Y[i] * 4096); let l = g.get(k); if (!l) g.set(k, l = []); l.push(i); }
+    return { X, Y, ref, sign, g };
+  }
+  function exitsNear(p, m) { // [{ref, sign, lat, lon}] within m metres
+    const X = mx(p.lon), Y = my(p.lat), r = m / (40075016 * Math.cos(p.lat * D2R)), out = [];
+    for (const code in SEDATA) { const e = SEDATA[code].ex; if (!e) continue;
+      for (let gx = Math.floor((X - r) * 4096); gx <= Math.floor((X + r) * 4096); gx++) for (let gy = Math.floor((Y - r) * 4096); gy <= Math.floor((Y + r) * 4096); gy++) {
+        const l = e.g.get(gx * 100000 + gy); if (l) for (const i of l) if (Math.abs(e.X[i] - X) < r && Math.abs(e.Y[i] - Y) < r) out.push({ ref: e.ref[i], sign: e.sign[i], lon: ilon(e.X[i]), lat: ilat(e.Y[i]) });
+      } }
+    return out;
+  }
+  // which exit is this? the sign/exit-number points that sit ON our route near the start of the ramp (not the ramps for the other direction)
+  function markExits(r) {
+    if (!r || !r.man || r.mode !== 'car') return;
+    const along = (q, d0) => { let best = 1e9, at = 0; for (let d = d0 - 1000; d <= d0 + 300; d += 8) { const x = Geo.dist(q, ptAt(r, d)); if (x < best) { best = x; at = d; } } return { lat: best, d: at - d0 }; };
+    for (const m of r.man) {
+      if (!/^(ramp|keep|merge)$/.test(m.type) || m.exitDone) continue;
+      const p = { lat: r.coords[m.at * 2], lon: r.coords[m.at * 2 + 1] }, c = exitsNear(p, 1050);
+      if (!c.length) continue;
+      const on = c.map(e => Object.assign({ e }, along(e, m.d))).filter(x => x.lat < 40);
+      // exit number: the highway junction at (or up to ~900 m before — the two datasets start ramps in different places) the start of the off-ramp
+      const ref = on.filter(x => x.e.ref && x.d <= 120 && x.d >= -950).sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0];
+      // sign text: the sign on the ramp/road we actually take, just after the split
+      const sg = on.filter(x => x.e.sign && x.d >= -40 && x.d <= 320 && x.lat < 25).sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0];
+      if (m.type === 'ramp' && m.exit && ref) m.exitRef = ref.e.ref.replace(/\s+/g, '');
+      // prefer the sign that belongs to the exit's own junction; on-ramps only take sign text that names a highway
+      let sign = m.type === 'ramp' && m.exit && ref && ref.e.sign ? ref.e.sign : sg ? sg.e.sign : '';
+      if (sign && m.type === 'ramp' && !m.exit && !/\b[A-Z]{1,3}[- ]?\d/.test(sign)) sign = '';
+      if (m.type === 'merge') sign = '';
+      if (sign) { const parts = sign.split(' toward '), main = parts[0].split(' / ').slice(0, 2).join(' / '); m.sign = main + (parts[1] ? ' toward ' + parts[1] : ''); }
+      m.exitDone = true; m.text = maneuverText(m);
+    }
+  }
+  function maneuverText(m) {
+    if (m.type === 'ramp') return (m.exitRef ? 'Take exit ' + m.exitRef : m.exit ? 'Take the exit' : 'Take the ramp') + (m.side ? ' on the ' + m.side : '') + (m.sign ? ' toward ' + m.sign : m.toName ? ' toward ' + m.toName : '');
+    if (m.type === 'keep') return 'Keep ' + m.side + (m.sign ? ' toward ' + m.sign : m.name ? ' onto ' + m.name : '');
+    if (m.type === 'merge') return 'Merge onto ' + (m.name || 'the highway') + (m.sign && !m.name ? ' toward ' + m.sign : '');
+    return m.text;
   }
   function drawSignals(vb) {
     if (S.z < 14 || !LAYERS.roads) return;
@@ -975,6 +1022,18 @@
       case 'arrive': return 'leave_road'; case 'finish': return sd ? 'dest_' + sd : 'dest_ahead'; default: return '';
     }
   }
+  function exitNumKeys(ref) { // "23B" → ['n23', 'lB'];  "112A" → ['h1', 'n12', 'lA']
+    const mm = /^(\d{1,3})([A-Za-z])?/.exec(ref || ''); if (!mm) return null; const n = +mm[1]; if (!n) return null;
+    const k = n >= 100 ? ['h' + Math.floor(n / 100)].concat(n % 100 ? ['n' + (n % 100)] : []) : ['n' + n];
+    if (mm[2] && VOICE && VOICE['l' + mm[2].toUpperCase()]) k.push('l' + mm[2].toUpperCase());
+    return k;
+  }
+  // the spoken action, as clip keys: "take exit 23 B on the right" when we know the exit number
+  function actKeys(m, now) {
+    const nk = m.type === 'ramp' && exitNumKeys(m.exitRef);
+    if (nk) return ['take_exit'].concat(nk, [now ? 'now' : m.side ? 'on_' + m.side : '']);
+    return [now ? nowKey(m) : actKey(m)];
+  }
   const nowKey = m => VOICE && VOICE[actKey(m) + '_now'] ? actKey(m) + '_now' : actKey(m);
   const lightKey = m => m.light && /^(turn|slight|sharp|uturn|keep)$/.test(m.type) ? 'at_light' : '';
   function showDist(m) { if (window.FG.units() === 'met') return m < 950 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km'; const ft = m * 3.28084; return ft < 1000 ? Math.round(ft / 10) * 10 + ' ft' : (m / 1609.34).toFixed(m < 16093 ? 1 : 0) + ' mi'; }
@@ -1014,14 +1073,17 @@
     if (!tbt || !navRoute) return; const p = routeProgress(); if (!p) return;
     const m = p.man, u = window.FG.units(), d = Math.max(0, p.manDist), off = p.off > offLimit() || routing;
     const eta = new Date(Date.now() + p.eta * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    wInfo = { m, off, dist: off ? 'Off route' : m && m.type !== 'finish' ? showDist(d) : showDist(p.left), text: off ? 'Recalculating…' : (m && m.light ? '🚦 ' : '') + (m ? m.text : 'Continue'), sub: 'Arrive ' + eta + ' · ' + Geo.fmtDist(p.left, u) + ' · ' + fmtTime(p.eta) };
+    wInfo = { m, off, dist: off ? 'Off route' : m && m.type !== 'finish' ? showDist(d) : showDist(p.left), text: off ? 'Recalculating…' : (m && m.light ? '🚦 ' : '') + (m ? m.text : 'Continue'), title: off ? 'Recalculating route…' : (m ? (m.type === 'finish' ? m.text : 'In ' + showDist(d) + ': ' + m.text) : 'Continue on the route'), sub: 'Arrive ' + eta + ' · ' + Geo.fmtDist(p.left, u) + ' · ' + fmtTime(p.eta) };
     drawPip();
     if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
       const key = wInfo.dist + wInfo.text + wInfo.sub; if (key === wMetaKey && !force) return; wMetaKey = key;
       if (!artCanvas) { artCanvas = document.createElement('canvas'); artCanvas.width = artCanvas.height = 256; }
-      const ac = artCanvas.getContext('2d'); ac.fillStyle = off ? '#8a3b12' : '#17613a'; ac.fillRect(0, 0, 256, 256); drawArrow(ac, m, 28, 28, 200, '#fff');
+      // artwork: arrow + distance (and exit number) so even the small Dynamic Island picture says how far and where
+      const ac = artCanvas.getContext('2d'); ac.fillStyle = off ? '#8a3b12' : '#17613a'; ac.fillRect(0, 0, 256, 256); drawArrow(ac, m, 64, 6, 128, '#fff');
+      ac.fillStyle = '#fff'; ac.textAlign = 'center'; ac.textBaseline = 'alphabetic'; ac.font = '800 58px -apple-system, system-ui, sans-serif'; ac.fillText(wInfo.dist, 128, 196, 240);
+      ac.font = '700 34px -apple-system, system-ui, sans-serif'; ac.fillText(m && m.exitRef ? 'EXIT ' + m.exitRef : m && m.side ? (m.type === 'finish' ? 'ON ' : '') + m.side.toUpperCase() : '', 128, 240, 240);
       try {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: wInfo.dist + ' · ' + wInfo.text, artist: wInfo.sub, album: 'Field Guide navigation', artwork: [{ src: artCanvas.toDataURL('image/png'), sizes: '256x256', type: 'image/png' }] });
+        navigator.mediaSession.metadata = new MediaMetadata({ title: wInfo.title, artist: wInfo.sub, album: 'Field Guide navigation', artwork: [{ src: artCanvas.toDataURL('image/png'), sizes: '256x256', type: 'image/png' }] });
         navigator.mediaSession.playbackState = 'playing';
       } catch (e) { }
     }
@@ -1056,6 +1118,10 @@
     if ('mediaSession' in navigator) { try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; } catch (e) { } }
     wMetaKey = '';
   }
+  function hwySign(m) { // looks like the green exit sign over the highway
+    const lines = (m.sign || m.toName || '').split(/ \/ | toward /).filter(Boolean).slice(0, 3);
+    return `<div class="hwysign ${m.side === 'left' ? 'l' : ''}">${m.exitRef ? `<span class="hwyexit">EXIT ${esc(m.exitRef)}</span>` : ''}${lines.map(t => `<div>${esc(t)}</div>`).join('')}</div>`;
+  }
   function startTbt() {
     if (!navRoute) return; tbt = true; store.set('tbt', true); said = {};
     follow = true; store.set('mapfollow', true); const b = $('#mLoc'); if (b) b.classList.add('on');
@@ -1065,7 +1131,7 @@
     unlockAudio(); setupMediaSession(); startTrack();
     const p = routeProgress(), m0 = navRoute.man && navRoute.man[0], first = p && p.man && p.man.type !== 'start' ? p.man : null;
     if (first) { const k = first.at + ':' + first.type; said[k + 'f'] = 1; if (p.manDist < 200) said[k + 'm'] = 1; }
-    say(['start', m0 && /^Drive to the road/.test(m0.text) ? 'to_road' : '', first ? distKey(Math.max(0, p.manDist)) : '', first ? lightKey(first) : '', first ? actKey(first) : '']);
+    say(['start', m0 && /^Drive to the road/.test(m0.text) ? 'to_road' : '', first ? distKey(Math.max(0, p.manDist)) : '', first ? lightKey(first) : ''].concat(first ? actKeys(first) : []));
     updateWidget(true);
     closeSheet(); dirty = true; updateHud();
   }
@@ -1081,13 +1147,15 @@
       const nx = p.manNext, then = nx && nx.d - m.d < 200 && m.type !== 'finish' ? 'then_' + actKey(nx) : '';
       const fin = m.type === 'finish';
       // "Turn left now." / "In 500 feet, turn left." / "At the traffic light, turn left now. Then turn right."
-      if (d <= now && !said[k + 'n']) { said[k + 'n'] = said[k + 'm'] = said[k + 'f'] = 1; if (fin) said.arrived = 1; say(fin ? [m.side ? actKey(m) : 'arrived'] : [lightKey(m), nowKey(m), then]); }
-      else if (d <= mid && d > now && !said[k + 'm']) { said[k + 'm'] = said[k + 'f'] = 1; say([distKey(d), lightKey(m), actKey(m), then]); }
-      else if (d <= far && d > mid * 1.5 && !said[k + 'f'] && m.type !== 'straight' && !fin) { said[k + 'f'] = 1; say([distKey(d), lightKey(m), actKey(m)]); }
+      if (d <= now && !said[k + 'n']) { said[k + 'n'] = said[k + 'm'] = said[k + 'f'] = 1; if (fin) said.arrived = 1; say(fin ? [m.side ? actKey(m) : 'arrived'] : [lightKey(m)].concat(actKeys(m, true), [then])); }
+      else if (d <= mid && d > now && !said[k + 'm']) { said[k + 'm'] = said[k + 'f'] = 1; say([distKey(d), lightKey(m)].concat(actKeys(m), [then])); }
+      else if (d <= far && d > mid * 1.5 && !said[k + 'f'] && m.type !== 'straight' && !fin) { said[k + 'f'] = 1; say([distKey(d), lightKey(m)].concat(actKeys(m))); }
+      // highways: an early heads-up about 2 miles before an exit
+      else if (m.type === 'ramp' && m.exitRef && d <= Math.max(far * 2.5, 3200) && d > far * 1.3 && !said[k + 'x']) { said[k + 'x'] = 1; say([distKey(d)].concat(actKeys(m))); }
     }
     const u = window.FG.units(), eta = new Date(Date.now() + p.eta * 1000);
     el.innerHTML = off ? `<div class="tbt-main tbt-off"><div class="tbt-icon">⚠️</div><div><div class="tbt-dist">${routing && p.off <= offLimit() ? 'Rerouting' : 'Off route'}</div><div class="tbt-text">${routing ? 'Finding a new route from here…' : 'Rerouting… keep driving safely'}</div></div></div>`
-      : `<div class="tbt-main"><div class="tbt-icon">${arrowSVG(m)}</div><div class="tbt-body"><div class="tbt-dist">${m && m.type !== 'finish' ? showDist(d) : showDist(p.left)}</div><div class="tbt-text">${m && m.light ? '<span class="tbt-light" title="At the traffic light">🚦</span> ' : ''}${esc(m ? m.text : 'Continue')}</div></div></div>
+      : `<div class="tbt-main"><div class="tbt-icon">${arrowSVG(m)}</div><div class="tbt-body"><div class="tbt-dist">${m && m.type !== 'finish' ? showDist(d) : showDist(p.left)}</div><div class="tbt-text">${m && m.light ? '<span class="tbt-light" title="At the traffic light">🚦</span> ' : ''}${esc(m ? (m.sign && /^(ramp|keep)$/.test(m.type) ? m.text.replace(' toward ' + m.sign, '') : m.text) : 'Continue')}</div>${m && (m.exitRef || m.sign) && /^(ramp|keep|merge)$/.test(m.type) ? hwySign(m) : ''}</div></div>
         ${p.manNext && m && m.type !== 'finish' ? `<div class="tbt-next">Then ${arrowSVG(p.manNext).replace('tbt-arrow', 'tbt-arrow sm')} ${esc(p.manNext.text)}</div>` : ''}`;
     el.innerHTML += `<div class="tbt-bar"><span><b>${eta.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</b> arrival · ${Geo.fmtDist(p.left, u)} · ${fmtTime(p.eta)}</span><span><button class="btn" id="tbtVoice" aria-label="Voice on or off">${voiceOn ? '🔊' : '🔇'}</button><button class="btn" id="tbtRoute" aria-label="Change route">🔀</button>${pipSupported() ? '<button class="btn" id="tbtPip" aria-label="Mini window" title="Floating mini window">⧉</button>' : ''}<button class="btn" id="tbtList">☰</button><button class="btn red" id="tbtEnd">✕ End</button></span></div>`;
     $('#tbtVoice').onclick = () => { voiceOn = !voiceOn; store.set('tbtVoice', voiceOn); unlockAudio(); if (!voiceOn) stopSpeech(); else say(['voice_on'], true); updateHud(); };
@@ -1102,7 +1170,11 @@
     if (!r) return null;
     const n = r.coords.length / 2; r.X = new Float64Array(n); r.Y = new Float64Array(n); r.cum = new Float64Array(n);
     for (let i = 0; i < n; i++) { r.X[i] = mx(r.coords[i * 2 + 1]); r.Y[i] = my(r.coords[i * 2]); if (i) r.cum[i] = r.cum[i - 1] + Geo.dist({ lat: r.coords[i * 2 - 2], lon: r.coords[i * 2 - 1] }, { lat: r.coords[i * 2], lon: r.coords[i * 2 + 1] }); }
-    r.man = buildManeuvers(r); markLights(r);
+    r.man = buildManeuvers(r); markLights(r); markExits(r);
+    if (r.mode === 'car' && r.coords.length > 3) { // make sure the exit data for the states along the route is loaded
+      const n = r.coords.length, a = { lat: r.coords[0], lon: r.coords[1] }, b = { lat: r.coords[n - 2], lon: r.coords[n - 1] };
+      Promise.resolve().then(() => statesFor(a, b).forEach(c => loadSE(c).then(() => { if (navRoute === r) updateHud(); })));
+    }
     return r;
   }
   // ---------- turn-by-turn maneuvers from the route geometry ----------
@@ -1149,7 +1221,7 @@
       let m = null;
       if (curN === 'Ramp' && prevN !== 'Ramp') { // leaving onto a ramp
         const side = forkSide || (abs >= 8 ? sideA : ''), nxt = st.slice(st.indexOf(cur) + 1).find(x => x.kind !== 'off' && x.name !== 'Ramp'), to = nxt && road(nxt.name), exit = isHwy(prevN) && !/^(SR-|Rte-)/.test(prevN) || /^(I-|Hwy-)/.test(prevN);
-        m = { type: 'ramp', exit, angle: side === 'left' ? -30 : side === 'right' ? 30 : 0, side, text: (exit ? 'Take the exit' : 'Take the ramp') + (side ? ' on the ' + side : '') + (to ? ' toward ' + to : '') };
+        m = { type: 'ramp', exit, toName: to || '', angle: side === 'left' ? -30 : side === 'right' ? 30 : 0, side, text: (exit ? 'Take the exit' : 'Take the ramp') + (side ? ' on the ' + side : '') + (to ? ' toward ' + to : '') };
       } else if (prevN === 'Ramp' && curN !== 'Ramp' && isHwy(curN) && abs < 45) {
         m = { type: 'merge', angle: a, side: '', text: 'Merge onto ' + (nm || 'the highway') };
       } else if (abs >= 25) {
@@ -1273,7 +1345,7 @@
   }
   function announceNew(pre) { // "New route. In 400 feet, turn right."
     const q = routeProgress(), m = q && q.man;
-    if (m && m.type !== 'start') { const k = m.at + ':' + m.type; said[k + 'f'] = 1; if (q.manDist < Math.max(160, (pos.spd || 13) * 12) * 1.2) said[k + 'm'] = 1; say(pre.concat([distKey(Math.max(0, q.manDist)), lightKey(m), actKey(m)])); }
+    if (m && m.type !== 'start') { const k = m.at + ':' + m.type; said[k + 'f'] = said[k + 'x'] = 1; if (q.manDist < Math.max(160, (pos.spd || 13) * 12) * 1.2) said[k + 'm'] = 1; say(pre.concat([distKey(Math.max(0, q.manDist)), lightKey(m)], actKeys(m))); }
     else say(pre);
   }
   const offLimit = () => navRoute.mode === 'car' ? Math.max(45, Math.min(pos.acc || 0, 60) * 1.4) : Math.max(40, Math.min(pos.acc || 0, 60) * 1.4);

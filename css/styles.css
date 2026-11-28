@@ -381,3 +381,8 @@ body.tbt-on .mcomp { top: auto; bottom: calc(150px + var(--safe-bottom)); }
 .list .row.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .list.wrap .row small, .list.wrap .row b { white-space: normal; overflow: visible; text-overflow: clip; }
 .tbt-light { font-size: .95em; }
+/* highway exit sign in the turn-by-turn banner */
+.hwysign { position: relative; margin: 8px 0 2px; background: #0b6b3a; border: 2px solid #fff; border-radius: 8px; padding: 6px 10px 6px; color: #fff; font-weight: 800; font-size: 1.05rem; line-height: 1.25; box-shadow: 0 1px 0 rgba(0,0,0,.3); }
+.hwysign div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hwysign .hwyexit { display: inline-block; background: #ffd200; color: #111; border-radius: 4px; padding: 1px 7px; font-size: .85rem; margin-bottom: 3px; letter-spacing: .02em; }
+.hwysign.l .hwyexit { float: none; }

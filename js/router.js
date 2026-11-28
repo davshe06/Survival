@@ -91,7 +91,12 @@ async function findRoute({ mode, from, to, states, pref, avoid, hdg }) {
   const idOf = new Map(); const nx = [], ny = [];
   const eA = [], eB = [], eCost = [], eLen = [], eAttr = [];
   const attrs = []; // [layer, name]
-  const node = (x, y) => { const key = (x + 2e7) * 1e7 + y; let id = idOf.get(key); if (id === undefined) { id = nx.length; idOf.set(key, id); nx.push(x); ny.push(y); } return id; };
+  // Interstates / motorways get their own nodes: in U.S. Census road data every crossing is a shared point — even where a
+  // road passes over or under the interstate — so without this the route could "turn" straight off the interstate onto an
+  // overpass. They only connect to ramps and to roads at their very ends.
+  const node = (x, y, g) => { const key = (x + 2e7) * 1e7 + y + (g ? 1e15 : 0); let id = idOf.get(key); if (id === undefined) { id = nx.length; idOf.set(key, id); nx.push(x); ny.push(y); } return id; };
+  const isFwy = f => mode === 'car' && f.layer === 'major' && f.k === 1 && /^(I-|Hwy-)/.test(f.n);
+  const rampKeys = new Set(), fwyEnds = new Set();
   let haveLocal = true, lines = 0; const lineEnds = [];
   let loaded = 0, missing = [];
   for (const code of states) {
@@ -103,13 +108,24 @@ async function findRoute({ mode, from, to, states, pref, avoid, hdg }) {
       if (!hit(f.bb, box)) continue;
       if (f.layer === 'local' && nearEnds !== Infinity && !endBoxes.some(b => hit(f.bb, b))) continue;
       const ai = attrs.length; attrs.push([f.layer, f.n, f.k, prefFactor(pref, f)]); lines++;
-      const p = f.pts; let prev = node(p[0], p[1]);
+      const g = isFwy(f) ? 1 : 0, p = f.pts; let prev = node(p[0], p[1], g);
+      if (g) fwyEnds.add((p[0] + 2e7) * 1e7 + p[1]).add((p[p.length - 2] + 2e7) * 1e7 + p[p.length - 1]);
+      else if (f.layer === 'major' && f.k === 3) for (let i = 0; i < p.length; i += 2) rampKeys.add((p[i] + 2e7) * 1e7 + p[i + 1]);
       if (mode === 'foot' && f.layer === 'trails') lineEnds.push(prev, node(p[p.length - 2], p[p.length - 1]));
       for (let i = 2; i < p.length; i += 2) {
-        const cur = node(p[i], p[i + 1]); if (cur === prev) continue;
+        const cur = node(p[i], p[i + 1], g); if (cur === prev) continue;
         const L = dist(p[i - 2], p[i - 1], p[i], p[i + 1]);
         eA.push(prev); eB.push(cur); eLen.push(L); eCost.push(L / (sp / 3.6) * prefFactor(pref, f)); eAttr.push(ai); prev = cur;
       }
+    }
+  }
+  // join interstate nodes to the ordinary road network only where a ramp touches them, or where the interstate ends
+  if (mode === 'car') {
+    const fdeg = new Map(); for (let e = 0; e < eA.length; e++) for (const v of [eA[e], eB[e]]) fdeg.set(v, (fdeg.get(v) || 0) + 1);
+    const ca = attrs.length; attrs.push(['major', '', 3, 1]);
+    for (const [key, id] of idOf) {
+      if (key < 1e15) continue; const base = key - 1e15, b = idOf.get(base); if (b === undefined) continue;
+      if (rampKeys.has(base) || (fwyEnds.has(base) && fdeg.get(id) === 1)) { eA.push(id); eB.push(b); eLen.push(0); eCost.push(0); eAttr.push(ca); }
     }
   }
   if (!loaded) throw new Error('Map data for ' + missing.join(', ') + ' is not available offline — download it in Layers 🗂️');
@@ -118,7 +134,7 @@ async function findRoute({ mode, from, to, states, pref, avoid, hdg }) {
   // detour: stay off a stretch of road (traffic, accident, closure). avoid = flat [x, y, ...] in 1e-5 degrees
   if (avoid && avoid.length) {
     const bad = new Uint8Array(N); let nb = 0;
-    for (let i = 0; i < avoid.length; i += 2) { const id = idOf.get((avoid[i] + 2e7) * 1e7 + avoid[i + 1]); if (id !== undefined) { bad[id] = 1; nb++; } }
+    for (let i = 0; i < avoid.length; i += 2) for (const gk of [0, 1e15]) { const id = idOf.get((avoid[i] + 2e7) * 1e7 + avoid[i + 1] + gk); if (id !== undefined) { bad[id] = 1; nb++; } }
     if (nb) for (let e = 0; e < eA.length; e++) if (bad[eA[e]] && bad[eB[e]]) { eCost[e] *= 12; avoided.add(e); }
   }
 
