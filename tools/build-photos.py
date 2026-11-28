@@ -32,6 +32,18 @@ Q = {
  'Lampropeltis elapsoides': 'Lampropeltis elapsoides', 'Nerodia sipedon': 'Nerodia sipedon',
  'Latrodectus mactans': 'Latrodectus mactans', 'Loxosceles reclusa': 'Loxosceles reclusa', 'Amblyomma americanum': 'Amblyomma americanum',
  'Rhinella marina': 'Rhinella marina', 'Cycas revoluta': 'Cycas revoluta', 'Alligator mississippiensis': 'Alligator mississippiensis',
+ # medicinal plants (Plant Medicine section)
+ 'Achillea millefolium': 'Achillea millefolium', 'Pinus strobus': 'Pinus strobus', 'Abies balsamea': 'Abies balsamea', 'Usnea spp.': 'Usnea',
+ 'Sphagnum spp.': 'Sphagnum', 'Prunella vulgaris': 'Prunella vulgaris', 'Hamamelis virginiana': 'Hamamelis virginiana', 'Impatiens capensis': 'Impatiens capensis',
+ 'Symphytum officinale': 'Symphytum officinale', 'Arctium minus': 'Arctium minus', 'Hypericum perforatum': 'Hypericum perforatum', 'Salix nigra': 'Salix nigra',
+ 'Betula lenta': 'Betula lenta', 'Gaultheria procumbens': 'Gaultheria procumbens', 'Eupatorium perfoliatum': 'Eupatorium perfoliatum', 'Lindera benzoin': 'Lindera benzoin',
+ 'Verbascum thapsus': 'Verbascum thapsus', 'Monarda fistulosa': 'Monarda fistulosa', 'Ulmus rubra': 'Ulmus rubra', 'Echinacea purpurea': 'Echinacea purpurea',
+ 'Prunus serotina': 'Prunus serotina', 'Mentha canadensis': 'Mentha canadensis', 'Matricaria discoidea': 'Matricaria discoidea', 'Nepeta cataria': 'Nepeta cataria',
+ 'Scutellaria lateriflora': 'Scutellaria lateriflora', 'Melissa officinalis': 'Melissa officinalis', 'Solidago canadensis': 'Solidago canadensis',
+ 'Vaccinium macrocarpon': 'Vaccinium macrocarpon', 'Arctostaphylos uva-ursi': 'Arctostaphylos uva-ursi', 'Rosa carolina': 'Rosa carolina',
+ 'Sanguinaria canadensis': 'Sanguinaria canadensis', 'Asarum canadense': 'Asarum canadense', 'Podophyllum peltatum': 'Podophyllum peltatum',
+ 'Lobelia inflata': 'Lobelia inflata', 'Sassafras albidum': 'Sassafras albidum', 'Urtica dioica': 'Urtica dioica', 'Marrubium vulgare': 'Marrubium vulgare',
+ 'Tsuga canadensis': 'Tsuga canadensis', 'Picea rubens': 'Picea rubens',
  # fish & shellfish
  'Lepomis macrochirus': 'Lepomis macrochirus', 'Lepomis microlophus': 'Lepomis microlophus', 'Micropterus salmoides': 'Micropterus salmoides', 'Pomoxis nigromaculatus': 'Pomoxis nigromaculatus', 'Ictalurus punctatus': 'Ictalurus punctatus', 'Ictalurus furcatus': 'Ictalurus furcatus', 'Pylodictis olivaris': 'Pylodictis olivaris', 'Ameiurus natalis': 'Ameiurus natalis', 'Morone saxatilis': 'Morone saxatilis', 'Esox niger': 'Esox niger', 'Oncorhynchus mykiss': 'Oncorhynchus mykiss', 'Salvelinus fontinalis': 'Salvelinus fontinalis', 'Atractosteus spatula': 'Atractosteus spatula', 'Amia calva': 'Amia calva', 'Sciaenops ocellatus': 'Sciaenops ocellatus', 'Cynoscion nebulosus': 'Cynoscion nebulosus', 'Micropogonias undulatus': 'Micropogonias undulatus', 'Paralichthys lethostigma': 'Paralichthys lethostigma', 'Archosargus probatocephalus': 'Archosargus probatocephalus', 'Mugil cephalus': 'Mugil cephalus', 'Pomatomus saltatrix': 'Pomatomus saltatrix', 'Sphoeroides nephelus': 'Sphoeroides nephelus', 'Pterois volitans': 'Pterois volitans', 'Hypanus sabinus': 'Hypanus sabinus', 'Callinectes sapidus': 'Callinectes sapidus', 'Procambarus clarkii': 'Procambarus clarkii', 'Litopenaeus setiferus': 'Litopenaeus setiferus', 'Crassostrea virginica': 'Crassostrea virginica',
 }

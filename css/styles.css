@@ -386,3 +386,8 @@ body.tbt-on .mcomp { top: auto; bottom: calc(150px + var(--safe-bottom)); }
 .hwysign div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hwysign .hwyexit { display: inline-block; background: #ffd200; color: #111; border-radius: 4px; padding: 1px 7px; font-size: .85rem; margin-bottom: 3px; letter-spacing: .02em; }
 .hwysign.l .hwyexit { float: none; }
+/* evidence badges (Plant Medicine) */
+.ev { display: inline-block; font-size: .72rem; font-weight: 700; border-radius: 999px; padding: 1px 8px; vertical-align: middle; white-space: nowrap; }
+.ev-good { background: #1f7a3d; color: #fff; }
+.ev-some { background: #b58a00; color: #fff; }
+.ev-trad { background: #5c6470; color: #fff; }
