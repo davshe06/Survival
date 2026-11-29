@@ -24,5 +24,9 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+      # GitHub's artifact list can lag a few seconds behind the upload; deploy-pages
+      # fails with "No artifacts named github-pages" if it looks too soon.
+      - name: Wait for the artifact to be listed
+        run: sleep 30
       - id: deployment
         uses: actions/deploy-pages@v4
