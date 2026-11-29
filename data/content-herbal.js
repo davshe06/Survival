@@ -7,7 +7,13 @@
   function H(name, latin, o) {
     const ph = window.FG_PH ? window.FG_PH(o.ph || latin, name) : '', lk = o.lookPh && window.FG_PH ? window.FG_PH(o.lookPh[0], o.lookPh[1]) : '';
     const ev = EV[o.ev] || EV.trad;
-    return `<div class="plant"><h3>${name} <span class="muted small" style="font-weight:400"><i>${latin}</i></span> <span class="ev ${ev[0]}">${ev[1]}</span></h3>${ph && lk ? `<div class="photos2">${ph}${lk}</div>` : ph}<dl>
+    // public-domain botanical drawings: the plant itself, plus its lookalike/companion species when one exists
+    const d1 = window.FG_DR ? window.FG_DR(o.dr || o.ph || latin) : '';
+    let d2 = o.lookPh && window.FG_DR ? window.FG_DR(o.lookPh[0]) : '';
+    if (d2 && d1 && d2.split('"')[3] === d1.split('"')[3]) d2 = '';
+    if (d2) d2 = d2.replace('✏️ Botanical illustration', '✏️ ' + o.lookPh[1].split(' — ')[0]);
+    const dr = d1 && d2 ? `<div class="drawings2">${d1}${d2}</div>` : d1 + d2;
+    return `<div class="plant"><h3>${name} <span class="muted small" style="font-weight:400"><i>${latin}</i></span> <span class="ev ${ev[0]}">${ev[1]}</span></h3>${ph && lk ? `<div class="photos2">${ph}${lk}</div>` : ph}${dr}<dl>
       <dt>Identify</dt><dd>${o.id}</dd><dt>Where</dt><dd>${o.where}</dd>${o.harvest ? `<dt>Harvest</dt><dd>${o.harvest}</dd>` : ''}
       <dt>Used for</dt><dd>${o.use}</dd><dt>How to use</dt><dd>${o.how}</dd>
       ${o.warn ? `<dt>⚠️ Cautions</dt><dd>${o.warn}</dd>` : ''}${o.look ? `<dt>⚠️ Lookalikes</dt><dd>${o.look}</dd>` : ''}</dl></div>`;
@@ -132,7 +138,7 @@ H('Burdock', 'Arctium minus', { ev: 'trad',
   how: 'Fresh leaf (inside surface) softened in hot water and laid over the area, or as a cool wrap on a burn after cooling it with water.',
   warn: 'Safe as food. Wash hands after handling burrs.',
   look: 'Rhubarb leaves (toxic) are glossy, not woolly underneath. Young foxglove (deadly) leaves are smaller and velvety.' }),
-`<div class="plant"><h3>Oak bark wash <span class="muted small" style="font-weight:400"><i>Quercus spp.</i></span> <span class="ev ev-trad">⚪ Traditional use only</span></h3>${window.FG_PH ? window.FG_PH('Quercus spp.', 'White oak') : ''}<dl><dt>Used for</dt><dd>Weeping poison ivy blisters, rashes, sore gums. The tannins dry and tighten skin.</dd><dt>How to use</dt><dd>Decoction of inner bark (white oak best): 1 Tbsp per 1½ cups, simmer 20 min, cool; dab on or use as a compress 3× a day. For diarrhea see <a href="#/a/herbal/gut">stomach</a>.</dd><dt>⚠️ Cautions</dt><dd>Short‑term only; not on large open wounds.</dd></dl></div>`,
+`<div class="plant"><h3>Oak bark wash <span class="muted small" style="font-weight:400"><i>Quercus spp.</i></span> <span class="ev ev-trad">⚪ Traditional use only</span></h3>${window.FG_PH ? window.FG_PH('Quercus spp.', 'White oak') : ''}${window.FG_DR ? window.FG_DR('Quercus alba') : ''}<dl><dt>Used for</dt><dd>Weeping poison ivy blisters, rashes, sore gums. The tannins dry and tighten skin.</dd><dt>How to use</dt><dd>Decoction of inner bark (white oak best): 1 Tbsp per 1½ cups, simmer 20 min, cool; dab on or use as a compress 3× a day. For diarrhea see <a href="#/a/herbal/gut">stomach</a>.</dd><dt>⚠️ Cautions</dt><dd>Short‑term only; not on large open wounds.</dd></dl></div>`,
 ].join('') },
 
 { id: 'pain', title: 'Pain, fever & inflammation', icon: '🌡️', sum: 'Willow bark, black birch, wintergreen, boneset, spicebush', tags: ['willow bark', 'natural aspirin', 'salicin', 'black birch', 'sweet birch', 'wintergreen', 'teaberry', 'methyl salicylate', 'boneset', 'spicebush', 'fever', 'headache', 'arthritis', 'pain relief'], body: `<div class="box warn"><b class="lbl">Aspirin‑like plants</b>Willow, birch and wintergreen contain salicylates — the same family as aspirin. <b>Don't use</b> in children or teens (Reye's syndrome), with aspirin allergy, on blood thinners, with stomach ulcers, kidney disease, before surgery, or late in pregnancy. They act more slowly and gently than aspirin.</div>` + ID + [
