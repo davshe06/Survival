@@ -317,9 +317,8 @@
     }
     plainTransform();
     if (store.get('mapgrid', false)) drawGrid(vb);
-    drawSignals(vb);
     const pts = drawPoints(vb); const pls = MD ? drawPlaces(vb) : [];
-    drawTrack(); drawNav(); drawWaypoints(); drawMe();
+    drawTrack(); drawNav(); drawSignals(vb); drawWaypoints(); drawMe(); // lights on top of the route line
     if (MD) { drawLabels(vb); drawPlaceLabels(pls); drawDetailLabels(vb, pts); drawContourLabels(); }
     drawScale(); updNorth();
   }
@@ -635,7 +634,10 @@
   function drawSignals(vb) {
     if (S.z < 14 || !LAYERS.roads) return;
     const big = S.z >= 16, w = big ? 9 : 7, h = big ? 21 : 16, r = big ? 2.6 : 2, n = []; let cnt = 0;
-    eachSignal(vb, (X, Y) => { if (cnt++ < 600) n.push(toScreen(X, Y)); });
+    // driving a route: only the lights on the route; otherwise every light in view
+    const onRoute = navRoute && navRoute.mode === 'car' && navRoute.sigs;
+    if (onRoute) { const g = navRoute.sigs; for (let i = 0; i < g.X.length; i++) if (g.X[i] >= vb[0] && g.X[i] <= vb[2] && g.Y[i] >= vb[1] && g.Y[i] <= vb[3]) n.push(toScreen(g.X[i], g.Y[i])); }
+    else eachSignal(vb, (X, Y) => { if (cnt++ < 600) n.push(toScreen(X, Y)); });
     for (const [x, y] of n) {
       if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, 2.5) : ctx.rect(x - w / 2, y - h / 2, w, h);
@@ -1188,6 +1190,19 @@
   // turns at a traffic signal: "At the traffic light, turn left"
   function markLights(r) {
     if (!r || !r.man || r.mode !== 'car') return;
+    // the traffic lights the route actually goes through (within ~25 m of the line)
+    if (r.X && r.X.length > 1) {
+      const tol = 25 / (40075016 * Math.cos((r.coords[0] || 40) * D2R)), seen = new Set(), X = [], Y = [];
+      for (let i = 0; i < r.X.length - 1; i++) {
+        const ax = r.X[i], ay = r.Y[i], bx = r.X[i + 1], by = r.Y[i + 1], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+        eachSignal([Math.min(ax, bx) - tol, Math.min(ay, by) - tol, Math.max(ax, bx) + tol, Math.max(ay, by) + tol], (px, py) => {
+          const k = px + ',' + py; if (seen.has(k)) return;
+          let t = L ? ((px - ax) * dx + (py - ay) * dy) / L : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+          if (Math.hypot(ax + t * dx - px, ay + t * dy - py) <= tol) { seen.add(k); X.push(px); Y.push(py); }
+        });
+      }
+      r.sigs = { X, Y }; dirty = true;
+    }
     for (const m of r.man) if (!m.light && m.type !== 'start' && m.type !== 'finish') { const p = { lat: r.coords[m.at * 2], lon: r.coords[m.at * 2 + 1] }; if (nearSignal(p, 35)) m.light = true; }
   }
   function buildManeuvers(r) {
