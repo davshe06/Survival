@@ -19,7 +19,7 @@
   }
 
   // ---------- guide data ----------
-  const ORDER = ['basics', 'firstaid', 'dogs', 'water', 'fire', 'shelter', 'navigation', 'signal', 'weather', 'wildlife',
+  const ORDER = ['basics', 'firstaid', 'herbal', 'dogs', 'water', 'fire', 'shelter', 'navigation', 'signal', 'weather', 'wildlife',
     'plants', 'garden', 'cooking', 'preserve', 'hunt', 'vehicle', 'power', 'repair', 'make', 'knots', 'hygiene', 'security'];
   const cats = (window.GUIDE || []).slice().sort((a, b) => {
     const ia = ORDER.indexOf(a.id), ib = ORDER.indexOf(b.id);
